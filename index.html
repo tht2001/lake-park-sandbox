@@ -1,0 +1,1895 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>湖畔公园数字沙盘</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    #scene {
+      position: fixed;
+      inset: 0;
+    }
+
+    .panel {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      max-width: 320px;
+      padding: 18px 20px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.76);
+      pointer-events: none;
+    }
+
+    .panel h1 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .panel p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.7;
+      color: #cbd5e1;
+    }
+
+    .hint {
+      position: absolute;
+      left: 24px;
+      bottom: 24px;
+      padding: 12px 16px;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.72);
+      font-size: 13px;
+      color: #cbd5e1;
+      pointer-events: none;
+    }
+
+    .fallback {
+      display: none;
+      position: absolute;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      color: #f8fafc;
+      background: #0f172a;
+    }
+
+    .info-card {
+      position: absolute;
+      top: 24px;
+      right: 24px;
+      z-index: 2;
+      width: 280px;
+      padding: 18px 20px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.88);
+      pointer-events: auto;
+    }
+
+    .info-card[hidden] {
+      display: none;
+    }
+
+    .info-card h2 {
+      margin: 0 28px 8px 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .info-card p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.7;
+      color: #cbd5e1;
+    }
+
+    .info-card button {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: #e2e8f0;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .viewpoint-bar {
+      position: absolute;
+      right: 24px;
+      bottom: 24px;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      max-width: calc(100% - 340px);
+      pointer-events: auto;
+    }
+
+    .viewpoint-bar button {
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      padding: 10px 16px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #e2e8f0;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .place-labels {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .place-label {
+      position: absolute;
+      left: 0;
+      top: 0;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #e2e8f0;
+      font-size: 13px;
+      line-height: 1.4;
+      white-space: nowrap;
+      transform: translate(-50%, -100%);
+      pointer-events: none;
+    }
+
+    .place-label[hidden] {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="scene"></div>
+
+  <section class="panel">
+    <h1>湖畔公园数字沙盘</h1>
+  </section>
+
+  <div class="hint">左键拖拽旋转 · 滚轮缩放 · 右键拖拽平移</div>
+
+  <nav id="viewpoint-bar" class="viewpoint-bar" aria-label="场景控制">
+    <button type="button" id="day-night-toggle">夜晚</button>
+    <button type="button" id="walker-toggle">暂停人物</button>
+    <button type="button" id="bird-toggle">暂停湖鸟</button>
+    <button type="button" id="plane-toggle">隐藏飞机</button>
+    <button type="button" data-viewpoint="overview">公园全景</button>
+    <button type="button" data-viewpoint="visitor">游客中心</button>
+    <button type="button" data-viewpoint="lake">中心湖</button>
+    <button type="button" data-viewpoint="deck">观景台</button>
+  </nav>
+
+  <aside id="building-card" class="info-card" hidden>
+    <button type="button" id="close-card" aria-label="关闭介绍">×</button>
+    <h2 id="intro-title">湖畔游客中心</h2>
+    <p id="intro-summary">提供公园咨询、休憩和导览服务。</p>
+  </aside>
+  <div id="place-labels" class="place-labels">
+    <div class="place-label" data-anchor="building">湖畔游客中心</div>
+    <div class="place-label" data-anchor="lake">中心湖</div>
+    <div class="place-label" data-anchor="deck">观景台</div>
+  </div>
+  <div id="fallback" class="fallback">当前浏览器无法启用 WebGL，请更换支持 WebGL 的浏览器后打开。</div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" integrity="sha384-vV17nr/rMaJqmeZkFUzXLpHdQ+ME5QHKdydaqqN+3Ga39RJlNrTatJxHwGV4ml2C" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+  <script>
+    const container = document.getElementById('scene');
+    const fallback = document.getElementById('fallback');
+
+    let scene;
+    let camera;
+    let renderer;
+    let controls;
+    const clickableObjects = [];
+    let buildingObstacle = null;
+    let buildingGroup = null;
+    let visitorFrameActive = false;
+    let pathMaterial = null;
+    const lakePathRadii = {
+      outerX: 4.9,
+      outerZ: 5.9,
+      innerX: 4.3,
+      innerZ: 5.3,
+      surfaceY: 0.02
+    };
+    // 人物运动只改这三项：speed 为沿中线的速度，stride 为一步的距离，swing 为手脚摆动幅度（弧度）
+    const walkerMotion = {
+      speed: 1.05,
+      stride: 0.6,
+      swing: 0.28,
+      footClearance: 0.008
+    };
+    const lakeSize = {
+      radiusX: 4,
+      radiusZ: 5,
+      surfaceY: 0.03
+    };
+    // 花境只改这里。beds 是四片区域，clusters 仍是 30 簇。
+    // spacing 是花心间距，越小越密；minSpacing 防止花头叠在一起。
+    // edgeWidth 越大，边缘越疏。radius 决定这一簇落在 countMin 到 countMax 的哪一档。
+    // color：0 粉、1 紫、2 淡黄。同一片里同色簇排在一起，淡黄只作小片点缀。
+    // minHeight / maxHeight 是单朵高度。seed 固定后，刷新布局不变。
+    const flowerSettings = {
+      seed: 20261208,
+      spacing: 0.2,
+      minSpacing: 0.17,
+      warp: 0.028,
+      edgeFalloff: 1.25,
+      countMin: 30,
+      countMax: 45,
+      minHeight: 0.15,
+      maxHeight: 0.35,
+      colors: [0xe875a8, 0xa889d8, 0xf4d77d],
+      beds: [
+        { id: 'tree-band', edgeWidth: 0.32 },
+        { id: 'visitor', edgeWidth: 0.24 },
+        { id: 'deck', edgeWidth: 0.24 },
+        { id: 'southeast', edgeWidth: 0.28 }
+      ],
+      clusters: [
+        { bed: 'tree-band', x: -8.15, z: 6.2, radius: 0.84, color: 0 },
+        { bed: 'tree-band', x: -7.55, z: 5.05, radius: 0.96, color: 0 },
+        { bed: 'tree-band', x: -6.95, z: 3.9, radius: 0.88, color: 0 },
+        { bed: 'tree-band', x: -7.35, z: 2.7, radius: 1.02, color: 0 },
+        { bed: 'tree-band', x: -8.05, z: 1.5, radius: 0.86, color: 0 },
+        { bed: 'tree-band', x: -8.55, z: 0.25, radius: 0.94, color: 0 },
+        { bed: 'tree-band', x: -8.15, z: -1.05, radius: 0.82, color: 1 },
+        { bed: 'tree-band', x: -7.4, z: -2.25, radius: 0.98, color: 1 },
+        { bed: 'tree-band', x: -6.9, z: -3.5, radius: 0.88, color: 1 },
+        { bed: 'tree-band', x: -7.55, z: -4.75, radius: 1, color: 1 },
+        { bed: 'tree-band', x: -8.2, z: -6.05, radius: 0.84, color: 1 },
+        { bed: 'tree-band', x: -7.7, z: -7.3, radius: 0.92, color: 1 },
+        { bed: 'visitor', x: 6.85, z: 3.85, radius: 0.82, color: 0 },
+        { bed: 'visitor', x: 8.1, z: 3.65, radius: 0.96, color: 1 },
+        { bed: 'visitor', x: 9.4, z: 3.9, radius: 0.88, color: 1 },
+        { bed: 'visitor', x: 10.5, z: 4.55, radius: 0.8, color: 1 },
+        { bed: 'visitor', x: 7.3, z: 5, radius: 0.94, color: 1 },
+        { bed: 'visitor', x: 8.65, z: 4.8, radius: 1.02, color: 1 },
+        { bed: 'visitor', x: 9.95, z: 5.25, radius: 0.9, color: 1 },
+        { bed: 'visitor', x: 8.4, z: 6.05, radius: 0.8, color: 2 },
+        { bed: 'deck', x: -1.7, z: 11.05, radius: 0.84, color: 0 },
+        { bed: 'deck', x: -0.3, z: 10.7, radius: 0.98, color: 0 },
+        { bed: 'deck', x: 1.15, z: 11, radius: 0.9, color: 0 },
+        { bed: 'deck', x: 2.45, z: 11.6, radius: 0.8, color: 2 },
+        { bed: 'deck', x: 0.15, z: 11.95, radius: 1.02, color: 0 },
+        { bed: 'deck', x: 1.4, z: 12.9, radius: 0.86, color: 0 },
+        { bed: 'southeast', x: 11.3, z: -8.5, radius: 0.86, color: 1 },
+        { bed: 'southeast', x: 12.5, z: -8.1, radius: 0.96, color: 1 },
+        { bed: 'southeast', x: 12.75, z: -9.45, radius: 0.82, color: 1 },
+        { bed: 'southeast', x: 11.4, z: -9.65, radius: 0.9, color: 1 }
+      ]
+    };
+    // 湖鸟：speed 是游动速度，activityScale 是相对湖面半径的活动范围，flapInterval 是两次拍翅的间隔（秒）
+    const birdMotion = {
+      speed: 0.32,
+      activityScale: 0.78,
+      bobAmplitude: 0.018,
+      bobFrequency: 0.45,
+      flapInterval: 5.2,
+      flapDuration: 0.9,
+      flapBeats: 2,
+      flapAmplitude: 0.5
+    };
+    const birds = [];
+    const birdPoint = new THREE.Vector3();
+    const birdTangent = new THREE.Vector3();
+    let birdsPaused = false;
+    let birdElapsedMs = 0;
+    let birdPreviousNow = null;
+    // 飞机：速度、高度、航线范围和尺寸都在这里改
+    const planeFlight = {
+      speed: 4.2,
+      altitude: 16,
+      radiusX: 24,
+      radiusZ: 18,
+      centerX: 0,
+      centerZ: -2,
+      bankGain: 2.6,
+      maxBank: 0.4,
+      length: 1.45,
+      wingspan: 1.85
+    };
+    const planePoint = new THREE.Vector3();
+    const planeTangent = new THREE.Vector3();
+    const planeAheadPoint = new THREE.Vector3();
+    const planeAheadTangent = new THREE.Vector3();
+    let planeGroup = null;
+    let planeLoop = null;
+    let planeVisible = true;
+    let planeElapsedMs = 0;
+    let planePreviousNow = null;
+    const walkers = [];
+    const walkerPoint = new THREE.Vector3();
+    const walkerTangent = new THREE.Vector3();
+    let pathCenterline = null;
+    let walkersPaused = false;
+    let walkerElapsedMs = 0;
+    let walkerPreviousNow = null;
+    let viewpointTransition = null;
+    const viewpointDuration = 1200;
+    const visitorFrameMargin = 0.15;
+    // 从建筑中心指向相机的方向，保持原来的斜上角，能同时看到屋顶、两层和楼梯
+    const visitorLookOffset = new THREE.Vector3(9.5, 6.2, 9.5).normalize();
+    const visitorFramePosition = new THREE.Vector3();
+    const visitorFrameTarget = new THREE.Vector3();
+    const buildingBounds = new THREE.Box3();
+    const buildingCenter = new THREE.Vector3();
+    const buildingCorner = new THREE.Vector3();
+    const visitorCameraRight = new THREE.Vector3();
+    const visitorCameraUp = new THREE.Vector3();
+    let ambientLight;
+    let directionalLight;
+    let entranceLight;
+    let dayNightMix = 0;
+    let dayNightTransition = null;
+    const dayNightDuration = 1000;
+    // 白天是当前场景。夜晚亮度由 night 的三项强度控制：环境光、平行光、入口暖光。
+    const dayNightPresets = {
+      day: {
+        background: 0x0f172a,
+        fog: 0x0f172a,
+        ambientIntensity: 0.72,
+        directionalIntensity: 0.9,
+        entranceIntensity: 0
+      },
+      night: {
+        background: 0x07111f,
+        fog: 0x07111f,
+        ambientIntensity: 0.26,
+        directionalIntensity: 0.22,
+        entranceIntensity: 1.05
+      }
+    };
+    const dayBackground = new THREE.Color(dayNightPresets.day.background);
+    const nightBackground = new THREE.Color(dayNightPresets.night.background);
+    const dayFog = new THREE.Color(dayNightPresets.day.fog);
+    const nightFog = new THREE.Color(dayNightPresets.night.fog);
+    const viewpoints = {
+      overview: {
+        position: [10, 32, 12],
+        target: [1, 0, -3]
+      },
+      visitor: {
+        fitBuilding: true
+      },
+      lake: {
+        position: [0, 18, 12],
+        target: [0, 0, 0]
+      },
+      deck: {
+        position: [6, 8, 15],
+        target: [0, 0.8, 8]
+      }
+    };
+    const placeLabelAnchors = {
+      // 湖心在 (0, 0.03, 0)。锚点只抬高一点，斜视时文字仍落在湖心上方
+      lake: new THREE.Vector3(0, 0.8, 0)
+    };
+    const placeLabels = [];
+    const labelPoint = new THREE.Vector3();
+    const labelWorld = new THREE.Vector3();
+    const cameraForward = new THREE.Vector3();
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const dragThreshold = 5;
+    let pointerDownX = 0;
+    let pointerDownY = 0;
+    let isPointerDownOnCanvas = false;
+
+    function initScene() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0f172a);
+      scene.fog = new THREE.Fog(0x0f172a, 35, 80);
+
+      camera = new THREE.PerspectiveCamera(
+        55,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        1000
+      );
+      camera.position.set(10, 8, 12);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.target.set(0, 0, 0);
+      controls.minDistance = 8;
+      controls.maxDistance = 60;
+      controls.maxPolarAngle = Math.PI / 2.1;
+      bindViewpointButtons();
+
+      addLights();
+      bindDayNightToggle();
+      addGround();
+      addLake();
+      addLakePath();
+      addBuilding();
+      bindIntroClick();
+      const treePositions = [
+        [-5, 5],
+        [-5, 0],
+        [-5, -5],
+        [-5, -10],
+        [5, -5]
+      ];
+      treePositions.forEach(function (position) {
+        const x = position[0];
+        const z = position[1];
+        scene.add(createTree(x, z));
+      });
+      addViewingDeck();
+      addDeckLink();
+      addFlowerPatches(treePositions);
+      addWalkers();
+      bindWalkerToggle();
+      addBirds();
+      bindBirdToggle();
+      addPlane();
+      bindPlaneToggle();
+      bindPlaceLabels();
+      bindResize();
+      animate();
+    }
+
+    function addLights() {
+      ambientLight = new THREE.AmbientLight(0xffffff, dayNightPresets.day.ambientIntensity);
+      scene.add(ambientLight);
+
+      directionalLight = new THREE.DirectionalLight(0xffffff, dayNightPresets.day.directionalIntensity);
+      directionalLight.position.set(10, 18, 8);
+      scene.add(directionalLight);
+
+      // 游客中心朝湖的墙面在 x = 6。暖光放在墙外、约入口高度，避免埋进建筑。
+      // r147 未开启物理灯光时，distance 为 0 会没有衰减，所以给一个有限照射距离。
+      entranceLight = new THREE.PointLight(0xffb15a, dayNightPresets.day.entranceIntensity, 7, 2);
+      entranceLight.position.set(5.65, 1.55, 0);
+      scene.add(entranceLight);
+      applyDayNightMix(0);
+    }
+
+    function applyDayNightMix(mix) {
+      const day = dayNightPresets.day;
+      const night = dayNightPresets.night;
+      scene.background.copy(dayBackground).lerp(nightBackground, mix);
+      scene.fog.color.copy(dayFog).lerp(nightFog, mix);
+      ambientLight.intensity = day.ambientIntensity + (night.ambientIntensity - day.ambientIntensity) * mix;
+      directionalLight.intensity = day.directionalIntensity + (night.directionalIntensity - day.directionalIntensity) * mix;
+      entranceLight.intensity = day.entranceIntensity + (night.entranceIntensity - day.entranceIntensity) * mix;
+    }
+
+    function updateDayNightButton() {
+      const button = document.getElementById('day-night-toggle');
+      const targetMix = dayNightTransition ? dayNightTransition.targetMix : dayNightMix;
+      button.textContent = targetMix > 0.5 ? '白天' : '夜晚';
+    }
+
+    function toggleDayNight() {
+      const targetMix = dayNightTransition ? dayNightTransition.targetMix : dayNightMix;
+      dayNightTransition = {
+        startMix: dayNightMix,
+        targetMix: targetMix > 0.5 ? 0 : 1,
+        startTime: performance.now(),
+        duration: dayNightDuration
+      };
+      updateDayNightButton();
+    }
+
+    function updateDayNightTransition(now) {
+      if (!dayNightTransition || !now) return;
+      const progress = Math.min(Math.max((now - dayNightTransition.startTime) / dayNightTransition.duration, 0), 1);
+      const eased = easeInOutCubic(progress);
+      dayNightMix = dayNightTransition.startMix + (dayNightTransition.targetMix - dayNightTransition.startMix) * eased;
+      applyDayNightMix(dayNightMix);
+      if (progress < 1) return;
+      dayNightMix = dayNightTransition.targetMix;
+      applyDayNightMix(dayNightMix);
+      dayNightTransition = null;
+    }
+
+    function bindDayNightToggle() {
+      const button = document.getElementById('day-night-toggle');
+      button.addEventListener('click', function (event) {
+        event.stopPropagation();
+        toggleDayNight();
+      });
+    }
+
+    function addGround() {
+      const groundGeometry = new THREE.PlaneGeometry(30, 30);
+      const groundMaterial = new THREE.MeshStandardMaterial({
+        color: 0x4f7942,
+        roughness: 0.9,
+        metalness: 0.05
+      });
+      const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+
+      const grid = new THREE.GridHelper(30, 30, 0x334155, 0x1e293b);
+      grid.position.y = 0.01;
+      // 先隐藏网格辅助线。需要重新显示时，把 visible 改回 true
+      grid.visible = false;
+      scene.add(grid);
+    }
+
+    function addLake() {
+      // 尺寸：沿 X 总宽 6，沿 Z 总长 10。CircleGeometry 默认是半径为 1 的圆，再用缩放拉成椭圆
+      const lakeGeometry = new THREE.CircleGeometry(1, 48);
+      // 颜色：蓝绿色，不透明，不加波浪和反射
+      const lakeMaterial = new THREE.MeshStandardMaterial({
+        color: 0x2a9d8f
+      });
+      const lake = new THREE.Mesh(lakeGeometry, lakeMaterial);
+      // 水平旋转：圆默认画在 XY 平面，绕 X 轴转 -90 度后与地面平行。
+      // 缩放在旋转前作用于局部坐标，局部 X 半径 3 成为世界宽度 6，局部 Y 半径 5 转平后成为世界 Z 方向长度 10
+      lake.rotation.x = -Math.PI / 2;
+      lake.scale.set(lakeSize.radiusX, lakeSize.radiusZ, 1);
+      // 位置：中心略高于地面，避免和地面重叠闪烁
+      lake.position.set(0, lakeSize.surfaceY, 0);
+      lake.userData.name = '中心湖';
+      lake.userData.summary = '公园的核心景观水面，环湖步道适合散步观景。';
+      scene.add(lake);
+      clickableObjects.push(lake);
+    }
+
+    function addLakePath() {
+      // 外轮廓：X 半径 4.9，Z 半径 5.9。Shape 画在 XY 平面，x 半径对应世界 X，y 半径转平后对应世界 Z
+      const pathShape = new THREE.Shape();
+      pathShape.absellipse(0, 0, lakePathRadii.outerX, lakePathRadii.outerZ, 0, Math.PI * 2, false, 0);
+
+      // 内轮廓绕向与外轮廓相反，作为孔洞挖空中间，避免盖住湖水
+      const innerHole = new THREE.Path();
+      innerHole.absellipse(0, 0, lakePathRadii.innerX, lakePathRadii.innerZ, 0, Math.PI * 2, true, 0);
+      pathShape.holes.push(innerHole);
+
+      const pathGeometry = new THREE.ShapeGeometry(pathShape, 64);
+      // 水平放置：绕 X 轴转 -90 度，与地面平行
+      pathGeometry.rotateX(-Math.PI / 2);
+
+      pathMaterial = new THREE.MeshStandardMaterial({
+        color: 0xf5e6c8
+      });
+      const lakePath = new THREE.Mesh(pathGeometry, pathMaterial);
+      // 位置：与湖面同心 (0, 0.02, 0)，略低于湖面。孔内先露出一圈草地，再露出湖面
+      lakePath.position.set(0, lakePathRadii.surfaceY, 0);
+      scene.add(lakePath);
+    }
+
+    function addBuilding() {
+      // 占地仍是 X、Z 各 4。组原点放在地面中心 (8, 0, 0)，局部 y 就是离地高度。
+      // 一楼地面 y = 0。每层净高 2.4，楼板和屋顶各厚 0.15。
+      // 二楼楼面 = 2.4 + 0.15 = 2.55。屋顶底 = 2.55 + 2.4 = 4.95。总高 = 4.95 + 0.15 = 5.1。
+      // 朝湖是局部 -X。常见机位在 +X、+Z，这两面留空，另外两面和屋顶用浅玻璃。
+      const clearHeight = 2.4;
+      const slabThickness = 0.15;
+      const hallSurface = 0;
+      const cafeSurface = clearHeight + slabThickness;
+      const roofUnderside = cafeSurface + clearHeight;
+      const buildingTop = roofUnderside + slabThickness;
+      const building = new THREE.Group();
+      buildingGroup = building;
+      building.position.set(8, 0, 0);
+      building.userData.name = '湖畔游客中心';
+      building.userData.summary = '提供公园咨询、休憩和导览服务。';
+
+      const frameMaterial = new THREE.MeshStandardMaterial({ color: 0xf5e6c8, roughness: 0.78 });
+      const glassMaterial = new THREE.MeshStandardMaterial({
+        color: 0xd5eef8,
+        transparent: true,
+        opacity: 0.16,
+        roughness: 0.06,
+        metalness: 0.04,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const hallFloorMaterial = new THREE.MeshStandardMaterial({ color: 0xe4d2b0, roughness: 0.86 });
+      const cafeFloorMaterial = new THREE.MeshStandardMaterial({ color: 0xc4844a, roughness: 0.74 });
+      const woodMaterial = new THREE.MeshStandardMaterial({ color: 0x7a4e2d, roughness: 0.62 });
+      const counterMaterial = new THREE.MeshStandardMaterial({ color: 0xf7f3ea, roughness: 0.52 });
+      const hallSeatMaterial = new THREE.MeshStandardMaterial({ color: 0x2a6f97, roughness: 0.68 });
+      const cafeSeatMaterial = new THREE.MeshStandardMaterial({ color: 0x2f6b45, roughness: 0.68 });
+      const accentMaterial = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.48 });
+      const plantMaterial = new THREE.MeshStandardMaterial({ color: 0x2f7d32, roughness: 0.8 });
+      const darkMaterial = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.4, metalness: 0.25 });
+
+      const floorFinish = 0.02;
+
+      function addBox(width, height, depth, x, y, z, material) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+        mesh.position.set(x, y, z);
+        if (material.transparent) mesh.renderOrder = 2;
+        building.add(mesh);
+        return mesh;
+      }
+
+      function addGlass(width, height, depth, x, y, z) {
+        addBox(width, height, depth, x, y, z, glassMaterial);
+      }
+
+      const columnSize = 0.14;
+      const halfSpan = 2 - columnSize / 2;
+      // 四角立柱从地面到屋顶。腰线对齐二楼楼板，外皮仍在 ±2
+      [[-halfSpan, -halfSpan], [halfSpan, -halfSpan], [-halfSpan, halfSpan], [halfSpan, halfSpan]].forEach(function (corner) {
+        addBox(columnSize, buildingTop, columnSize, corner[0], buildingTop / 2, corner[1], frameMaterial);
+      });
+      const beltY = clearHeight + slabThickness / 2;
+      addBox(3.72, slabThickness, 0.08, 0, beltY, halfSpan, frameMaterial);
+      addBox(3.72, slabThickness, 0.08, 0, beltY, -halfSpan, frameMaterial);
+      addBox(0.08, slabThickness, 3.72, halfSpan, beltY, 0, frameMaterial);
+      addBox(0.08, slabThickness, 3.72, -halfSpan, beltY, 0, frameMaterial);
+
+      // 地面色贴在 y = 0 上，只作铺地，不增加层高
+      addBox(3.72, floorFinish, 3.72, 0, floorFinish / 2, 0, hallFloorMaterial);
+
+      // 二楼楼板铺到 z = 0.35。靠 +Z 的一侧留出楼梯，上方直到屋顶，净空仍是 2.4
+      const slabZMax = 0.35;
+      const slabDepth = slabZMax - (-1.86);
+      addBox(3.72, slabThickness, slabDepth, 0, beltY, (-1.86 + slabZMax) / 2, cafeFloorMaterial);
+
+      const roofY = roofUnderside + slabThickness / 2;
+      addBox(3.56, slabThickness, 0.22, 0, roofY, 1.84, frameMaterial);
+      addBox(3.56, slabThickness, 0.22, 0, roofY, -1.84, frameMaterial);
+      addBox(0.22, slabThickness, 3.2, 1.84, roofY, 0, frameMaterial);
+      addBox(0.22, slabThickness, 3.2, -1.84, roofY, 0, frameMaterial);
+      addGlass(3.36, 0.04, 3.36, 0, roofUnderside + 0.02, 0);
+
+      // 朝湖墙留出高约 2.05 的一楼门口，高于 1.6 的人物。-Z 为玻璃。+X、+Z 不封玻璃
+      const doorTop = 2.05;
+      addGlass(0.05, clearHeight, 1.32, -1.88, clearHeight / 2, -1.16);
+      addGlass(0.05, clearHeight, 1.32, -1.88, clearHeight / 2, 1.16);
+      addGlass(0.05, clearHeight - doorTop, 1.0, -1.88, (doorTop + clearHeight) / 2, 0);
+      addGlass(0.05, clearHeight, 3.64, -1.88, cafeSurface + clearHeight / 2, 0);
+      addGlass(3.64, roofUnderside - floorFinish, 0.05, 0, (floorFinish + roofUnderside) / 2, -1.88);
+      addBox(0.46, 0.06, 1.2, -2.16, doorTop + 0.06, 0, frameMaterial);
+
+      // 15 级踏步，每级升高 0.17，末级顶面接到二楼楼面。楼梯全在楼板外侧，上方不被楼板压住
+      const riseCount = 15;
+      const rise = (cafeSurface - hallSurface) / riseCount;
+      const treadCount = riseCount - 1;
+      const tread = 0.2;
+      const stairWidth = 0.8;
+      const stairStartX = -1.74;
+      const stairZ = 1.4;
+      for (let step = 0; step < treadCount; step += 1) {
+        const height = (step + 1) * rise;
+        addBox(
+          tread,
+          height,
+          stairWidth,
+          stairStartX + tread / 2 + step * tread,
+          hallSurface + height / 2,
+          stairZ,
+          woodMaterial
+        );
+      }
+      const landingX = stairStartX + treadCount * tread;
+      addBox(
+        halfSpan - 0.04 - landingX,
+        slabThickness,
+        halfSpan - 0.08 - slabZMax,
+        (landingX + halfSpan - 0.04) / 2,
+        beltY,
+        (slabZMax + halfSpan - 0.08) / 2,
+        woodMaterial
+      );
+
+      furnishReception(building, floorFinish, {
+        woodMaterial: woodMaterial,
+        counterMaterial: counterMaterial,
+        hallSeatMaterial: hallSeatMaterial,
+        accentMaterial: accentMaterial,
+        plantMaterial: plantMaterial,
+        darkMaterial: darkMaterial
+      });
+      furnishCafe(building, cafeSurface, {
+        woodMaterial: woodMaterial,
+        counterMaterial: counterMaterial,
+        cafeSeatMaterial: cafeSeatMaterial,
+        accentMaterial: accentMaterial,
+        plantMaterial: plantMaterial,
+        darkMaterial: darkMaterial
+      });
+
+      // 两层各一盏暖光，高度在该层净空中部。昼夜切换不改变它们
+      const lowerLight = new THREE.PointLight(0xfff1dc, 0.45, 6, 2);
+      lowerLight.position.set(0.05, clearHeight * 0.55, 0.55);
+      building.add(lowerLight);
+      const upperLight = new THREE.PointLight(0xfff1dc, 0.5, 6, 2);
+      upperLight.position.set(-0.1, cafeSurface + clearHeight * 0.5, -0.75);
+      building.add(upperLight);
+
+      scene.add(building);
+      building.traverse(function (child) {
+        if (!child.isMesh) return;
+        child.userData = building.userData;
+        clickableObjects.push(child);
+      });
+      // 路径检查用建筑的实际包围盒，四周留出 0.6，避免相机贴着墙面穿过
+      buildingObstacle = new THREE.Box3().setFromObject(building);
+      buildingObstacle.expandByScalar(0.6);
+      // 屋顶在局部 y = 5.1。锚点再高出 0.5，随建筑移动
+      const buildingLabelAnchor = new THREE.Object3D();
+      buildingLabelAnchor.position.set(0, buildingTop + 0.5, 0);
+      building.add(buildingLabelAnchor);
+      placeLabelAnchors.building = buildingLabelAnchor;
+    }
+
+    function furnishReception(building, surface, materials) {
+      function addBox(width, height, depth, x, y, z, material) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+        mesh.position.set(x, y, z);
+        building.add(mesh);
+      }
+
+      // 接待台放在楼板与楼梯之间的空档，高度约 0.76，对应 1.6 的人物
+      const deskZ = 0.66;
+      addBox(1.35, 0.7, 0.52, -0.05, surface + 0.35, deskZ, materials.woodMaterial);
+      addBox(1.42, 0.05, 0.58, -0.05, surface + 0.725, deskZ, materials.counterMaterial);
+      addBox(0.42, 0.08, 0.4, -1.02, surface + 0.4, deskZ, materials.hallSeatMaterial);
+      addBox(0.08, 0.46, 0.4, -1.2, surface + 0.62, deskZ, materials.hallSeatMaterial);
+
+      addBox(0.5, 0.32, 0.48, -1.6, surface + 0.2, 0.58, materials.hallSeatMaterial);
+      addBox(0.5, 0.46, 0.08, -1.6, surface + 0.52, 0.78, materials.hallSeatMaterial);
+      addBox(0.34, 0.16, 0.34, 0.86, surface + 0.1, 0.5, materials.counterMaterial);
+
+      addBox(0.06, 0.9, 0.7, 1.72, surface + 0.55, -0.35, materials.counterMaterial);
+      addBox(0.04, 0.55, 0.46, 1.68, surface + 0.62, -0.35, materials.accentMaterial);
+      addBox(0.18, 0.32, 0.18, -1.62, surface + 0.16, -0.85, materials.darkMaterial);
+      const plant = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), materials.plantMaterial);
+      plant.position.set(-1.62, surface + 0.52, -0.85);
+      building.add(plant);
+    }
+
+    function furnishCafe(building, surface, materials) {
+      function addBox(width, height, depth, x, y, z, material) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+        mesh.position.set(x, y, z);
+        building.add(mesh);
+      }
+
+      function addTable(x, z) {
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.05, 16), materials.counterMaterial);
+        top.position.set(x, surface + 0.74, z);
+        building.add(top);
+        addBox(0.1, 0.7, 0.1, x, surface + 0.35, z, materials.woodMaterial);
+        addBox(0.4, 0.36, 0.4, x, surface + 0.22, z - 0.52, materials.cafeSeatMaterial);
+        addBox(0.4, 0.36, 0.4, x, surface + 0.22, z + 0.52, materials.cafeSeatMaterial);
+        addBox(0.4, 0.4, 0.08, x, surface + 0.58, z - 0.7, materials.cafeSeatMaterial);
+        addBox(0.4, 0.4, 0.08, x, surface + 0.58, z + 0.7, materials.cafeSeatMaterial);
+      }
+
+      // 吧台高约 1.05。三张桌子都在楼板范围内，靠 +Z 的椅子停在楼板边缘以内
+      addBox(2.2, 1.0, 0.48, -0.1, surface + 0.5, -1.48, materials.woodMaterial);
+      addBox(2.28, 0.05, 0.54, -0.1, surface + 1.025, -1.48, materials.counterMaterial);
+      addBox(0.36, 0.32, 0.26, -0.85, surface + 1.21, -1.48, materials.darkMaterial);
+      addBox(0.22, 0.26, 0.2, -0.15, surface + 1.18, -1.48, materials.accentMaterial);
+      addBox(1.3, 0.7, 0.06, -0.1, surface + 1.55, -1.78, materials.counterMaterial);
+
+      addTable(-0.85, -0.42);
+      addTable(0.25, -0.42);
+      addTable(1.05, -0.42);
+
+      addBox(0.18, 0.28, 0.18, -1.52, surface + 0.14, -1.52, materials.darkMaterial);
+      const plant = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), materials.plantMaterial);
+      plant.position.set(-1.52, surface + 0.46, -1.52);
+      building.add(plant);
+    }
+
+    function addViewingDeck() {
+      const deckGroup = new THREE.Group();
+      // 步道外缘在 x = 0 时到 z = 5.9。台面中心 (0, 0.02, 8)，近湖一边在 z = 6.9。这段空地留给连接路，台子本身不移动
+      deckGroup.position.set(0, 0.02, 8);
+
+      const deckMaterial = new THREE.MeshStandardMaterial({ color: 0xc4a484 });
+      const railMaterial = new THREE.MeshStandardMaterial({ color: 0x6b4f3a });
+      // 台面：宽 3.2、高 0.22、深 2.2。原点在几何中心，底部贴住组的 y = 0
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 2.2), deckMaterial);
+      deck.position.set(0, 0.11, 0);
+      deckGroup.add(deck);
+
+      const postGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.7);
+      const postOffsets = [
+        [-1.45, -0.95],
+        [1.45, -0.95],
+        [-1.45, 0.95],
+        [1.45, 0.95]
+      ];
+      postOffsets.forEach(function (offset) {
+        const post = new THREE.Mesh(postGeometry, railMaterial);
+        post.position.set(offset[0], 0.57, offset[1]);
+        deckGroup.add(post);
+      });
+
+      function addRail(x, z, width, depth) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(width, 0.06, depth), railMaterial);
+        rail.position.set(x, 0.89, z);
+        deckGroup.add(rail);
+      }
+      // 栏杆留出朝湖的一边（局部 -Z），另外三边围合
+      addRail(0, 0.95, 2.9, 0.06);
+      addRail(-1.45, 0, 0.06, 1.9);
+      addRail(1.45, 0, 0.06, 1.9);
+
+      deckGroup.userData.name = '观景台';
+      deckGroup.userData.summary = '位于湖边的观景平台，可停留欣赏湖景。';
+      deckGroup.traverse(function (child) {
+        if (!child.isMesh) return;
+        child.userData = deckGroup.userData;
+        clickableObjects.push(child);
+      });
+
+      // 栏杆顶约在局部 y = 0.92，标签再抬高 0.5
+      const deckLabelAnchor = new THREE.Object3D();
+      deckLabelAnchor.position.set(0, 1.45, 0);
+      deckGroup.add(deckLabelAnchor);
+      placeLabelAnchors.deck = deckLabelAnchor;
+      scene.add(deckGroup);
+    }
+
+    function addDeckLink() {
+      // 与 addViewingDeck 相同：组中心 z = 8，台面深 2.2，朝湖是局部 -Z，入口直线在 z = 6.9
+      const deckCenterX = 0;
+      const entranceZ = 8 - 2.2 / 2;
+      const halfWidth = 0.5;
+      const pathOuterX = lakePathRadii.outerX;
+      const pathOuterZ = lakePathRadii.outerZ;
+      // ShapeGeometry 的 64 段会把整段椭圆再细分一倍，这里用同样的 128 个采样点接外缘
+      const ellipseDivisions = 128;
+      // 向湖心压进 0.03，高度放到 0.03。接缝叠在步道上，但比步道高 0.01，避免共面闪烁。平台一端停在入口，不伸进台面
+      const joinOverlap = 0.03;
+
+      const arc = [];
+      for (let step = 0; step <= ellipseDivisions; step += 1) {
+        const theta = (Math.PI * 2 * step) / ellipseDivisions;
+        const point = {
+          x: pathOuterX * Math.cos(theta),
+          z: -pathOuterZ * Math.sin(theta)
+        };
+        if (point.z > 0) arc.push(point);
+      }
+
+      function crossAtX(from, to, x) {
+        const t = (x - from.x) / (to.x - from.x);
+        return {
+          x: x,
+          z: from.z + (to.z - from.z) * t
+        };
+      }
+
+      let leftJoin = null;
+      let rightJoin = null;
+      const between = [];
+      for (let index = 0; index < arc.length - 1; index += 1) {
+        const from = arc[index];
+        const to = arc[index + 1];
+        const minX = Math.min(from.x, to.x);
+        const maxX = Math.max(from.x, to.x);
+        if (from.x > deckCenterX - halfWidth && from.x < deckCenterX + halfWidth) between.push(from);
+        if (minX <= deckCenterX - halfWidth && maxX >= deckCenterX - halfWidth) {
+          leftJoin = crossAtX(from, to, deckCenterX - halfWidth);
+        }
+        if (minX <= deckCenterX + halfWidth && maxX >= deckCenterX + halfWidth) {
+          rightJoin = crossAtX(from, to, deckCenterX + halfWidth);
+        }
+      }
+
+      function pullOntoPath(point) {
+        return {
+          x: point.x,
+          z: point.z - joinOverlap
+        };
+      }
+
+      const pathEdge = [rightJoin].concat(between.reverse(), [leftJoin]).map(pullOntoPath);
+      const shape = new THREE.Shape();
+      shape.moveTo(deckCenterX - halfWidth, -entranceZ);
+      shape.lineTo(deckCenterX + halfWidth, -entranceZ);
+      pathEdge.forEach(function (point) {
+        shape.lineTo(point.x, -point.z);
+      });
+
+      const linkGeometry = new THREE.ShapeGeometry(shape);
+      linkGeometry.rotateX(-Math.PI / 2);
+      const deckLink = new THREE.Mesh(linkGeometry, pathMaterial);
+      deckLink.name = 'deck-link';
+      deckLink.position.y = 0.03;
+      scene.add(deckLink);
+    }
+
+    function createPathCenterline() {
+      const midX = (lakePathRadii.outerX + lakePathRadii.innerX) / 2;
+      const midZ = (lakePathRadii.outerZ + lakePathRadii.innerZ) / 2;
+      const samples = 256;
+      const points = [];
+      const lengths = [0];
+      for (let index = 0; index <= samples; index += 1) {
+        const theta = (Math.PI * 2 * index) / samples;
+        points.push(new THREE.Vector3(
+          midX * Math.cos(theta),
+          lakePathRadii.surfaceY + walkerMotion.footClearance,
+          -midZ * Math.sin(theta)
+        ));
+        if (index === 0) continue;
+        lengths.push(lengths[index - 1] + points[index].distanceTo(points[index - 1]));
+      }
+      pathCenterline = {
+        points: points,
+        lengths: lengths,
+        total: lengths[lengths.length - 1]
+      };
+    }
+
+    function pointOnCenterline(distance) {
+      const loop = pathCenterline;
+      let along = distance % loop.total;
+      if (along < 0) along += loop.total;
+      let index = 1;
+      while (index < loop.lengths.length - 1 && loop.lengths[index] < along) index += 1;
+      const span = loop.lengths[index] - loop.lengths[index - 1] || 1;
+      const amount = (along - loop.lengths[index - 1]) / span;
+      walkerPoint.lerpVectors(loop.points[index - 1], loop.points[index], amount);
+      walkerTangent.copy(loop.points[index]).sub(loop.points[index - 1]);
+      if (walkerTangent.lengthSq() > 0) walkerTangent.normalize();
+    }
+
+    function createWalker(shirtColor) {
+      const person = new THREE.Group();
+      const skin = new THREE.MeshStandardMaterial({ color: 0xf0c7a0 });
+      const shirt = new THREE.MeshStandardMaterial({ color: shirtColor });
+      const pants = new THREE.MeshStandardMaterial({ color: 0x334155 });
+      const shoe = new THREE.MeshStandardMaterial({ color: 0x292524 });
+      // 游客中心总高 5.1，每层净高 2.4。人物总高 1.6：鞋底在组原点，头顶在局部 y = 1.6
+      const hipY = 0.8;
+      const shoulderY = 1.24;
+
+      function addLimb(x, y, geometry, material, meshY, meshZ) {
+        const pivot = new THREE.Object3D();
+        pivot.position.set(x, y, 0);
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(0, meshY, meshZ || 0);
+        pivot.add(mesh);
+        person.add(pivot);
+        return pivot;
+      }
+
+      const legGeometry = new THREE.BoxGeometry(0.1, 0.72, 0.1);
+      const footGeometry = new THREE.BoxGeometry(0.11, 0.08, 0.18);
+      const leftLeg = addLimb(-0.1, hipY, legGeometry, pants, -0.36, 0);
+      const rightLeg = addLimb(0.1, hipY, legGeometry, pants, -0.36, 0);
+      const leftFoot = new THREE.Mesh(footGeometry, shoe);
+      const rightFoot = new THREE.Mesh(footGeometry, shoe);
+      leftFoot.position.set(0, -0.76, 0.04);
+      rightFoot.position.set(0, -0.76, 0.04);
+      leftLeg.add(leftFoot);
+      rightLeg.add(rightFoot);
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.5, 0.18), shirt);
+      torso.position.y = 1.05;
+      person.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), skin);
+      head.position.y = 1.45;
+      person.add(head);
+
+      const armGeometry = new THREE.BoxGeometry(0.08, 0.42, 0.08);
+      const handGeometry = new THREE.BoxGeometry(0.07, 0.07, 0.07);
+      const leftArm = addLimb(-0.22, shoulderY, armGeometry, shirt, -0.21, 0);
+      const rightArm = addLimb(0.22, shoulderY, armGeometry, shirt, -0.21, 0);
+      const leftHand = new THREE.Mesh(handGeometry, skin);
+      const rightHand = new THREE.Mesh(handGeometry, skin);
+      leftHand.position.set(0, -0.45, 0);
+      rightHand.position.set(0, -0.45, 0);
+      leftArm.add(leftHand);
+      rightArm.add(rightHand);
+
+      return {
+        group: person,
+        leftLeg: leftLeg,
+        rightLeg: rightLeg,
+        leftArm: leftArm,
+        rightArm: rightArm
+      };
+    }
+
+    function addWalkers() {
+      createPathCenterline();
+      const shirtColors = [0x2563eb, 0xe11d48, 0xd97706];
+      shirtColors.forEach(function (color, index) {
+        const walker = createWalker(color);
+        walker.offset = pathCenterline.total * index / shirtColors.length;
+        scene.add(walker.group);
+        walkers.push(walker);
+      });
+      placeWalkers(0);
+    }
+
+    function placeWalkers(seconds) {
+      const distance = walkerMotion.speed * seconds;
+      walkers.forEach(function (walker) {
+        pointOnCenterline(distance + walker.offset);
+        walker.group.position.copy(walkerPoint);
+        walker.group.rotation.y = Math.atan2(walkerTangent.x, walkerTangent.z);
+        const swing = Math.sin((distance + walker.offset) / walkerMotion.stride * Math.PI) * walkerMotion.swing;
+        walker.leftLeg.rotation.x = swing;
+        walker.rightLeg.rotation.x = -swing;
+        walker.leftArm.rotation.x = -swing;
+        walker.rightArm.rotation.x = swing;
+      });
+    }
+
+    function updateWalkers(now) {
+      if (!now) return;
+      if (walkerPreviousNow == null) walkerPreviousNow = now;
+      if (!walkersPaused) walkerElapsedMs += now - walkerPreviousNow;
+      walkerPreviousNow = now;
+      placeWalkers(walkerElapsedMs / 1000);
+    }
+
+    function bindWalkerToggle() {
+      const button = document.getElementById('walker-toggle');
+      button.addEventListener('click', function (event) {
+        event.stopPropagation();
+        walkersPaused = !walkersPaused;
+        button.textContent = walkersPaused ? '继续人物' : '暂停人物';
+      });
+    }
+
+    function createBirdLoop(route) {
+      const safeX = lakeSize.radiusX * birdMotion.activityScale;
+      const safeZ = lakeSize.radiusZ * birdMotion.activityScale;
+      const centerX = route.cx * safeX;
+      const centerZ = route.cz * safeZ;
+      const radiusX = route.rx * safeX;
+      const radiusZ = route.rz * safeZ;
+      const samples = 128;
+      const points = [];
+      const lengths = [0];
+      for (let index = 0; index <= samples; index += 1) {
+        const theta = (Math.PI * 2 * index) / samples;
+        points.push(new THREE.Vector3(
+          centerX + radiusX * Math.cos(theta),
+          lakeSize.surfaceY,
+          centerZ - radiusZ * Math.sin(theta)
+        ));
+        if (index === 0) continue;
+        lengths.push(lengths[index - 1] + points[index].distanceTo(points[index - 1]));
+      }
+      return {
+        points: points,
+        lengths: lengths,
+        total: lengths[lengths.length - 1],
+        phase: route.phase
+      };
+    }
+
+    function pointOnBirdLoop(loop, distance) {
+      let along = distance % loop.total;
+      if (along < 0) along += loop.total;
+      let index = 1;
+      while (index < loop.lengths.length - 1 && loop.lengths[index] < along) index += 1;
+      const span = loop.lengths[index] - loop.lengths[index - 1] || 1;
+      const amount = (along - loop.lengths[index - 1]) / span;
+      birdPoint.lerpVectors(loop.points[index - 1], loop.points[index], amount);
+      birdTangent.copy(loop.points[index]).sub(loop.points[index - 1]);
+      if (birdTangent.lengthSq() > 0) birdTangent.normalize();
+    }
+
+    function createBird() {
+      const bird = new THREE.Group();
+      const white = new THREE.MeshStandardMaterial({ color: 0xf7f4ee, roughness: 0.74 });
+      const beakMaterial = new THREE.MeshStandardMaterial({ color: 0xe07a2f, roughness: 0.5 });
+      const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x1f2937 });
+      // 体长仍约 0.9。横向椭球下缘在局部 y = -0.06，组贴着湖面时下部略没入水中
+      const body = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), white);
+      body.scale.set(0.14, 0.09, 0.26);
+      body.position.y = 0.03;
+      bird.add(body);
+
+      const tail = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), white);
+      tail.scale.set(0.045, 0.03, 0.08);
+      tail.position.set(0, 0.055, -0.26);
+      bird.add(tail);
+
+      const neckCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.05, 0.08),
+        new THREE.Vector3(0, 0.07, 0.2),
+        new THREE.Vector3(0, 0.16, 0.12),
+        new THREE.Vector3(0, 0.26, 0.24),
+        new THREE.Vector3(0, 0.3, 0.36)
+      ]);
+      const neck = new THREE.Mesh(new THREE.TubeGeometry(neckCurve, 32, 0.016, 8, false), white);
+      bird.add(neck);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.046, 14, 12), white);
+      head.position.set(0, 0.3, 0.4);
+      bird.add(head);
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.09, 8), beakMaterial);
+      beak.rotation.x = Math.PI / 2;
+      beak.position.set(0, 0.288, 0.48);
+      bird.add(beak);
+      [-1, 1].forEach(function (side) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), eyeMaterial);
+        eye.position.set(side * 0.028, 0.312, 0.432);
+        bird.add(eye);
+      });
+
+      function addWing(side) {
+        const pivot = new THREE.Object3D();
+        pivot.position.set(side * 0.11, 0.055, -0.02);
+        pivot.userData.side = side;
+        pivot.userData.rest = 0.12;
+        const wing = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), white);
+        wing.scale.set(0.04, 0.007, 0.15);
+        wing.position.set(side * 0.035, 0, 0);
+        pivot.add(wing);
+        pivot.rotation.z = side * pivot.userData.rest;
+        bird.add(pivot);
+        return pivot;
+      }
+
+      return {
+        group: bird,
+        leftWing: addWing(-1),
+        rightWing: addWing(1)
+      };
+    }
+
+    function addBirds() {
+      // 路径用湖面半径的比例写成，改 activityScale 时三条圈都会留在湖内
+      const routes = [
+        { cx: 0, cz: 0, rx: 0.5, rz: 0.55, phase: 0 },
+        { cx: 0.28, cz: 0.08, rx: 0.24, rz: 0.26, phase: 0.33 },
+        { cx: -0.12, cz: -0.3, rx: 0.3, rz: 0.34, phase: 0.66 }
+      ];
+      routes.forEach(function (route, index) {
+        const bird = createBird();
+        bird.loop = createBirdLoop(route);
+        bird.bobOffset = index * 0.8;
+        bird.flapOffset = birdMotion.flapInterval * index / routes.length;
+        scene.add(bird.group);
+        birds.push(bird);
+      });
+      placeBirds(0);
+    }
+
+    function wingFlap(seconds, offset) {
+      const cycle = (seconds + offset) % birdMotion.flapInterval;
+      if (cycle > birdMotion.flapDuration) return 0;
+      const amount = cycle / birdMotion.flapDuration;
+      const envelope = Math.sin(amount * Math.PI);
+      const beats = 0.5 - 0.5 * Math.cos(amount * Math.PI * 2 * birdMotion.flapBeats);
+      return beats * envelope * birdMotion.flapAmplitude;
+    }
+
+    function placeBirds(seconds) {
+      const distance = birdMotion.speed * seconds;
+      birds.forEach(function (bird) {
+        pointOnBirdLoop(bird.loop, distance + bird.loop.total * bird.loop.phase);
+        const bob = Math.sin((seconds + bird.bobOffset) * birdMotion.bobFrequency * Math.PI * 2) * birdMotion.bobAmplitude;
+        bird.group.position.set(birdPoint.x, lakeSize.surfaceY + bob, birdPoint.z);
+        bird.group.rotation.y = Math.atan2(birdTangent.x, birdTangent.z);
+        const lift = wingFlap(seconds, bird.flapOffset);
+        bird.leftWing.rotation.z = bird.leftWing.userData.side * (bird.leftWing.userData.rest + lift);
+        bird.rightWing.rotation.z = bird.rightWing.userData.side * (bird.rightWing.userData.rest + lift);
+      });
+    }
+
+    function updateBirds(now) {
+      if (!now) return;
+      if (birdPreviousNow == null) birdPreviousNow = now;
+      if (!birdsPaused) birdElapsedMs += now - birdPreviousNow;
+      birdPreviousNow = now;
+      placeBirds(birdElapsedMs / 1000);
+    }
+
+    function bindBirdToggle() {
+      const button = document.getElementById('bird-toggle');
+      button.addEventListener('click', function (event) {
+        event.stopPropagation();
+        birdsPaused = !birdsPaused;
+        button.textContent = birdsPaused ? '继续湖鸟' : '暂停湖鸟';
+      });
+    }
+
+    function createPlaneLoop() {
+      const samples = 160;
+      const points = [];
+      const lengths = [0];
+      for (let index = 0; index <= samples; index += 1) {
+        const theta = (Math.PI * 2 * index) / samples;
+        points.push(new THREE.Vector3(
+          planeFlight.centerX + planeFlight.radiusX * Math.cos(theta),
+          planeFlight.altitude,
+          planeFlight.centerZ - planeFlight.radiusZ * Math.sin(theta)
+        ));
+        if (index === 0) continue;
+        lengths.push(lengths[index - 1] + points[index].distanceTo(points[index - 1]));
+      }
+      planeLoop = {
+        points: points,
+        lengths: lengths,
+        total: lengths[lengths.length - 1]
+      };
+    }
+
+    function samplePlaneLoop(distance, point, tangent) {
+      const loop = planeLoop;
+      let along = distance % loop.total;
+      if (along < 0) along += loop.total;
+      let index = 1;
+      while (index < loop.lengths.length - 1 && loop.lengths[index] < along) index += 1;
+      const span = loop.lengths[index] - loop.lengths[index - 1] || 1;
+      const amount = (along - loop.lengths[index - 1]) / span;
+      point.lerpVectors(loop.points[index - 1], loop.points[index], amount);
+      tangent.copy(loop.points[index]).sub(loop.points[index - 1]);
+      if (tangent.lengthSq() > 0) tangent.normalize();
+    }
+
+    function planeHeading(tangent) {
+      return Math.atan2(tangent.x, tangent.z);
+    }
+
+    function createPlane() {
+      const plane = new THREE.Group();
+      plane.rotation.order = 'YZX';
+      const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0xe8eef7, roughness: 0.42, metalness: 0.12 });
+      const wingMaterial = new THREE.MeshStandardMaterial({ color: 0x5f7f9a, roughness: 0.48, metalness: 0.08 });
+      const tailMaterial = new THREE.MeshStandardMaterial({ color: 0x3b82c4, roughness: 0.4, metalness: 0.06 });
+      const length = planeFlight.length;
+      const span = planeFlight.wingspan;
+
+      const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, length * 0.72, 12), bodyMaterial);
+      fuselage.rotation.x = Math.PI / 2;
+      plane.add(fuselage);
+
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.08, length * 0.26, 12), bodyMaterial);
+      nose.rotation.x = Math.PI / 2;
+      nose.position.z = length * 0.46;
+      plane.add(nose);
+
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(span, 0.03, span * 0.22), wingMaterial);
+      wing.position.set(0, 0.015, length * 0.04);
+      plane.add(wing);
+
+      const horizontalTail = new THREE.Mesh(new THREE.BoxGeometry(span * 0.36, 0.02, span * 0.1), wingMaterial);
+      horizontalTail.position.set(0, 0.02, -length * 0.32);
+      plane.add(horizontalTail);
+
+      const verticalTail = new THREE.Mesh(new THREE.BoxGeometry(0.02, span * 0.18, span * 0.12), tailMaterial);
+      verticalTail.position.set(0, span * 0.09, -length * 0.3);
+      plane.add(verticalTail);
+
+      return plane;
+    }
+
+    function addPlane() {
+      createPlaneLoop();
+      planeGroup = createPlane();
+      scene.add(planeGroup);
+      placePlane(0);
+    }
+
+    function placePlane(seconds) {
+      const distance = planeFlight.speed * seconds;
+      samplePlaneLoop(distance, planePoint, planeTangent);
+      samplePlaneLoop(distance + 2, planeAheadPoint, planeAheadTangent);
+      planeGroup.position.copy(planePoint);
+      const heading = planeHeading(planeTangent);
+      let turn = planeHeading(planeAheadTangent) - heading;
+      if (turn > Math.PI) turn -= Math.PI * 2;
+      if (turn < -Math.PI) turn += Math.PI * 2;
+      const bank = Math.max(-planeFlight.maxBank, Math.min(planeFlight.maxBank, turn * planeFlight.bankGain));
+      planeGroup.rotation.set(0, heading, bank);
+    }
+
+    function updatePlane(now) {
+      if (!now || !planeGroup) return;
+      if (planePreviousNow == null) planePreviousNow = now;
+      if (planeVisible) planeElapsedMs += now - planePreviousNow;
+      planePreviousNow = now;
+      if (planeVisible) placePlane(planeElapsedMs / 1000);
+    }
+
+    function bindPlaneToggle() {
+      const button = document.getElementById('plane-toggle');
+      button.addEventListener('click', function (event) {
+        event.stopPropagation();
+        planeVisible = !planeVisible;
+        planeGroup.visible = planeVisible;
+        button.textContent = planeVisible ? '隐藏飞机' : '显示飞机';
+      });
+    }
+
+    function easeInOutCubic(amount) {
+      if (amount < 0.5) return 4 * amount * amount * amount;
+      return 1 - Math.pow(-2 * amount + 2, 3) / 2;
+    }
+
+    const pathPoint = new THREE.Vector3();
+
+    function pointOnPath(start, control, end, amount) {
+      if (!control) return pathPoint.copy(start).lerp(end, amount);
+      const inverse = 1 - amount;
+      return pathPoint.set(
+        inverse * inverse * start.x + 2 * inverse * amount * control.x + amount * amount * end.x,
+        inverse * inverse * start.y + 2 * inverse * amount * control.y + amount * amount * end.y,
+        inverse * inverse * start.z + 2 * inverse * amount * control.z + amount * amount * end.z
+      );
+    }
+
+    function isInBuildingFootprint(point) {
+      return point.x >= buildingObstacle.min.x
+        && point.x <= buildingObstacle.max.x
+        && point.z >= buildingObstacle.min.z
+        && point.z <= buildingObstacle.max.z;
+    }
+
+    function isCameraPathClear(start, control, end) {
+      const roof = buildingObstacle.max.y;
+      let hasClearedBuilding = start.y > roof || !buildingObstacle.containsPoint(start);
+      let isAboveGround = start.y >= 0.45;
+      for (let step = 1; step <= 32; step += 1) {
+        const point = pointOnPath(start, control, end, step / 32);
+        if (point.y < 0.45) {
+          if (isAboveGround) return false;
+        } else {
+          isAboveGround = true;
+        }
+        if (!hasClearedBuilding) {
+          const isUnderRoof = point.y <= roof;
+          if (isUnderRoof && !isInBuildingFootprint(point)) return false;
+          if (point.y > roof) hasClearedBuilding = true;
+        } else if (buildingObstacle.containsPoint(point)) {
+          return false;
+        }
+      }
+      return hasClearedBuilding;
+    }
+
+    function chooseCameraControl(start, end) {
+      if (isCameraPathClear(start, null, end)) return null;
+      const midpoint = new THREE.Vector3().lerpVectors(start, end, 0.5);
+      const sideShifts = [
+        [0, 0],
+        [0, 8],
+        [0, -8],
+        [-8, 0],
+        [8, 0]
+      ];
+      for (let lift = 6; lift <= 30; lift += 8) {
+        const height = Math.max(start.y, end.y, 8) + lift;
+        for (let index = 0; index < sideShifts.length; index += 1) {
+          const control = new THREE.Vector3(
+            midpoint.x + sideShifts[index][0],
+            height,
+            midpoint.z + sideShifts[index][1]
+          );
+          if (isCameraPathClear(start, control, end)) return control;
+        }
+      }
+      return new THREE.Vector3(midpoint.x, Math.max(start.y, end.y, 48), midpoint.z);
+    }
+
+    // 阻尼余量存在控制器内部。先就地衰减掉，再把相机放回当前画面，避免过渡结束后被旧惯性拉回去
+    function releaseControlsInertia() {
+      const position = camera.position.clone();
+      const target = controls.target.clone();
+      for (let step = 0; step < 120; step += 1) {
+        controls.update();
+        camera.position.copy(position);
+        controls.target.copy(target);
+      }
+      camera.lookAt(target);
+    }
+
+    function beginViewpointTransition(endPosition, endTarget, duration, now) {
+      releaseControlsInertia();
+      const startPosition = camera.position.clone();
+      const startTarget = controls.target.clone();
+      viewpointTransition = {
+        startTime: now,
+        duration: duration,
+        startPosition: startPosition,
+        startTarget: startTarget,
+        endPosition: endPosition.clone(),
+        endTarget: endTarget.clone(),
+        controlPosition: chooseCameraControl(startPosition, endPosition),
+        held: false,
+        heldAt: 0
+      };
+    }
+
+    function frameVisitorCenter(positionOut, targetOut) {
+      buildingBounds.setFromObject(buildingGroup);
+      buildingBounds.getCenter(targetOut);
+      const aspect = camera.aspect;
+      const halfY = (camera.fov * Math.PI) / 180 / 2;
+      const halfX = Math.atan(Math.tan(halfY) * aspect);
+      const limit = 1 - visitorFrameMargin * 2;
+      const tanX = Math.tan(halfX) * limit;
+      const tanY = Math.tan(halfY) * limit;
+      visitorCameraRight.crossVectors(camera.up, visitorLookOffset);
+      if (visitorCameraRight.lengthSq() < 1e-8) visitorCameraRight.set(1, 0, 0);
+      visitorCameraRight.normalize();
+      visitorCameraUp.crossVectors(visitorLookOffset, visitorCameraRight).normalize();
+      let distance = camera.near + 0.5;
+      const min = buildingBounds.min;
+      const max = buildingBounds.max;
+      for (let ix = 0; ix < 2; ix += 1) {
+        for (let iy = 0; iy < 2; iy += 1) {
+          for (let iz = 0; iz < 2; iz += 1) {
+            buildingCorner.set(ix ? max.x : min.x, iy ? max.y : min.y, iz ? max.z : min.z).sub(targetOut);
+            const x = buildingCorner.dot(visitorCameraRight);
+            const y = buildingCorner.dot(visitorCameraUp);
+            const depth = buildingCorner.dot(visitorLookOffset);
+            distance = Math.max(distance, depth + Math.abs(x) / tanX, depth + Math.abs(y) / tanY);
+          }
+        }
+      }
+      positionOut.copy(targetOut).addScaledVector(visitorLookOffset, distance);
+    }
+
+    function rememberVisitorFrame(position, target) {
+      visitorFramePosition.copy(position);
+      visitorFrameTarget.copy(target);
+      visitorFrameActive = true;
+    }
+
+    function visitorFrameDrifted() {
+      return camera.position.distanceToSquared(visitorFramePosition) > 0.0004
+        || controls.target.distanceToSquared(visitorFrameTarget) > 0.0004;
+    }
+    function applyViewpoint(viewpoint) {
+      const endPosition = new THREE.Vector3();
+      const endTarget = new THREE.Vector3();
+      if (viewpoint.fitBuilding) {
+        frameVisitorCenter(endPosition, endTarget);
+        rememberVisitorFrame(endPosition, endTarget);
+      } else {
+        visitorFrameActive = false;
+        endPosition.set(viewpoint.position[0], viewpoint.position[1], viewpoint.position[2]);
+        endTarget.set(viewpoint.target[0], viewpoint.target[1], viewpoint.target[2]);
+      }
+      beginViewpointTransition(endPosition, endTarget, viewpointDuration, performance.now());
+    }
+
+    function updateViewpointTransition(now) {
+      const transition = viewpointTransition;
+      if (!transition || transition.held) return;
+      const progress = Math.min(Math.max((now - transition.startTime) / transition.duration, 0), 1);
+      const eased = easeInOutCubic(progress);
+      camera.position.copy(pointOnPath(
+        transition.startPosition,
+        transition.controlPosition,
+        transition.endPosition,
+        eased
+      ));
+      controls.target.lerpVectors(transition.startTarget, transition.endTarget, eased);
+      camera.lookAt(controls.target);
+      if (progress < 1) return;
+      camera.position.copy(transition.endPosition);
+      controls.target.copy(transition.endTarget);
+      camera.lookAt(controls.target);
+      viewpointTransition = null;
+      controls.update();
+      if (visitorFrameActive) rememberVisitorFrame(camera.position, controls.target);
+    }
+
+    function resumeViewpointAfterHold(now) {
+      const transition = viewpointTransition;
+      if (!transition || !transition.held) return;
+      const elapsed = Math.max(transition.heldAt - transition.startTime, 0);
+      const remaining = transition.duration - elapsed;
+      const endPosition = transition.endPosition.clone();
+      const endTarget = transition.endTarget.clone();
+      if (remaining <= 16) {
+        camera.position.copy(endPosition);
+        controls.target.copy(endTarget);
+        camera.lookAt(controls.target);
+        viewpointTransition = null;
+        controls.update();
+        if (visitorFrameActive) rememberVisitorFrame(camera.position, controls.target);
+        return;
+      }
+      beginViewpointTransition(endPosition, endTarget, remaining, now);
+    }
+
+    function bindViewpointButtons() {
+      const bar = document.getElementById('viewpoint-bar');
+      const canvas = renderer.domElement;
+      bar.addEventListener('pointerdown', function (event) {
+        event.stopPropagation();
+      });
+      bar.addEventListener('click', function (event) {
+        const button = event.target.closest('button');
+        if (!button || !button.dataset.viewpoint) return;
+        event.stopPropagation();
+        applyViewpoint(viewpoints[button.dataset.viewpoint]);
+      });
+
+      canvas.addEventListener('pointerdown', function (event) {
+        if (!viewpointTransition) return;
+        viewpointTransition.held = true;
+        viewpointTransition.heldAt = performance.now();
+        viewpointTransition.holdX = event.clientX;
+        viewpointTransition.holdY = event.clientY;
+      }, true);
+
+      canvas.addEventListener('pointermove', function (event) {
+        const transition = viewpointTransition;
+        if (!transition || !transition.held) return;
+        const dx = event.clientX - transition.holdX;
+        const dy = event.clientY - transition.holdY;
+        if (dx * dx + dy * dy <= dragThreshold * dragThreshold) return;
+        viewpointTransition = null;
+        visitorFrameActive = false;
+      }, true);
+
+      canvas.addEventListener('wheel', function () {
+        viewpointTransition = null;
+        visitorFrameActive = false;
+      }, { capture: true, passive: true });
+
+      window.addEventListener('pointerup', function () {
+        resumeViewpointAfterHold(performance.now());
+      });
+      window.addEventListener('pointercancel', function () {
+        resumeViewpointAfterHold(performance.now());
+      });
+    }
+
+    function bindIntroClick() {
+      const card = document.getElementById('building-card');
+      const title = document.getElementById('intro-title');
+      const summary = document.getElementById('intro-summary');
+      const closeButton = document.getElementById('close-card');
+      const canvas = renderer.domElement;
+
+      closeButton.addEventListener('click', function (event) {
+        event.stopPropagation();
+        card.hidden = true;
+      });
+      card.addEventListener('pointerdown', function (event) {
+        event.stopPropagation();
+      });
+
+      canvas.addEventListener('pointerdown', function (event) {
+        if (event.button !== 0) return;
+        isPointerDownOnCanvas = true;
+        pointerDownX = event.clientX;
+        pointerDownY = event.clientY;
+      });
+
+      canvas.addEventListener('pointerup', function (event) {
+        if (!isPointerDownOnCanvas || event.button !== 0) return;
+        isPointerDownOnCanvas = false;
+        const dx = event.clientX - pointerDownX;
+        const dy = event.clientY - pointerDownY;
+        if (dx * dx + dy * dy > dragThreshold * dragThreshold) return;
+        const info = getNearestClickable(event);
+        if (!info) return;
+        title.textContent = info.name;
+        summary.textContent = info.summary;
+        card.hidden = false;
+      });
+    }
+
+    function getNearestClickable(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableObjects, false);
+      if (hits.length === 0) return null;
+      return hits[0].object.userData;
+    }
+
+    function addFlowerPatches(treePositions) {
+      let seed = flowerSettings.seed >>> 0;
+      function random() {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+      const obstacles = [buildingGroup, placeLabelAnchors.deck.parent,
+        scene.getObjectByName('deck-link')].filter(Boolean).map(function (object) {
+          return new THREE.Box3().setFromObject(object).expandByScalar(0.12);
+        });
+      function clearOfObstacles(x, z, margin) {
+        // 用花朵的完整水平包围范围留出余量；外椭圆以内全部留空。
+        if (Math.abs(x) + margin > 15 || Math.abs(z) + margin > 15) return false;
+        const ellipseX = Math.max(0, Math.abs(x) - margin);
+        const ellipseZ = Math.max(0, Math.abs(z) - margin);
+        if (Math.pow(ellipseX / lakePathRadii.outerX, 2) +
+            Math.pow(ellipseZ / lakePathRadii.outerZ, 2) <= 1) return false;
+        if (treePositions.some(function (position) {
+          return Math.hypot(x - position[0], z - position[1]) < 0.2 + margin + 0.12;
+        })) return false;
+        return !obstacles.some(function (box) {
+          return x + margin >= box.min.x && x - margin <= box.max.x &&
+            z + margin >= box.min.z && z - margin <= box.max.z;
+        });
+      }
+      const clusters = flowerSettings.clusters;
+      const bedEdge = {};
+      flowerSettings.beds.forEach(function (bed) { bedEdge[bed.id] = bed.edgeWidth; });
+      let radiusMin = Infinity;
+      let radiusMax = -Infinity;
+      clusters.forEach(function (cluster) {
+        radiusMin = Math.min(radiusMin, cluster.radius);
+        radiusMax = Math.max(radiusMax, cluster.radius);
+      });
+      const radiusSpan = radiusMax - radiusMin || 1;
+      const targets = clusters.map(function (cluster) {
+        const weight = (cluster.radius - radiusMin) / radiusSpan;
+        return Math.round(flowerSettings.countMin + weight * (flowerSettings.countMax - flowerSettings.countMin));
+      });
+      const perCluster = clusters.map(function () { return 0; });
+      const candidates = [];
+      const flowers = [];
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      clusters.forEach(function (cluster) {
+        minX = Math.min(minX, cluster.x - cluster.radius);
+        maxX = Math.max(maxX, cluster.x + cluster.radius);
+        minZ = Math.min(minZ, cluster.z - cluster.radius);
+        maxZ = Math.max(maxZ, cluster.z + cluster.radius);
+      });
+      const spacing = flowerSettings.spacing;
+      const rowStep = spacing * Math.sqrt(3) / 2;
+      const colStart = Math.floor(minX / spacing) - 1;
+      const colEnd = Math.ceil(maxX / spacing) + 1;
+      const rowStart = Math.floor(minZ / rowStep) - 1;
+      const rowEnd = Math.ceil(maxZ / rowStep) + 1;
+      for (let row = rowStart; row <= rowEnd; row += 1) {
+        for (let col = colStart; col <= colEnd; col += 1) {
+          let x = (col + (row & 1) * 0.5) * spacing;
+          let z = row * rowStep;
+          x += Math.sin(z * 1.7 + 2.1) * flowerSettings.warp;
+          z += Math.cos(x * 1.3 + 0.7) * flowerSettings.warp;
+          let owner = -1;
+          let inset = 0;
+          for (let index = 0; index < clusters.length; index += 1) {
+            const cluster = clusters[index];
+            const room = cluster.radius - Math.hypot(x - cluster.x, z - cluster.z);
+            if (room > inset) {
+              inset = room;
+              owner = index;
+            }
+          }
+          if (owner < 0 || !clearOfObstacles(x, z, 0.15)) continue;
+          const edgeWidth = bedEdge[clusters[owner].bed] || 0.24;
+          if (inset < edgeWidth) {
+            const keep = Math.pow(inset / edgeWidth, flowerSettings.edgeFalloff);
+            if (random() > keep) continue;
+          }
+          candidates.push({ x: x, z: z, owner: owner, inset: inset });
+        }
+      }
+      candidates.sort(function (a, b) { return b.inset - a.inset; });
+      candidates.forEach(function (candidate) {
+        if (perCluster[candidate.owner] >= targets[candidate.owner]) return;
+        const crowded = flowers.some(function (flower) {
+          return Math.hypot(candidate.x - flower.x, candidate.z - flower.z) < flowerSettings.minSpacing;
+        });
+        if (crowded) return;
+        const height = flowerSettings.minHeight + random() *
+          (flowerSettings.maxHeight - flowerSettings.minHeight);
+        flowers.push({
+          x: candidate.x,
+          z: candidate.z,
+          height: height,
+          yaw: random() * Math.PI * 2,
+          colorIndex: clusters[candidate.owner].color
+        });
+        perCluster[candidate.owner] += 1;
+      });
+      const group = new THREE.Group();
+      group.name = 'flower-patches';
+      const matrixObject = new THREE.Object3D();
+      const sphere = new THREE.SphereGeometry(1, 8, 6);
+      const stemGeometry = new THREE.CylinderGeometry(1, 1, 1, 5);
+      const leafMaterial = new THREE.MeshStandardMaterial({ color: 0x3d8a42, roughness: 0.86 });
+      const centerMaterial = new THREE.MeshStandardMaterial({ color: 0xe2b13c, roughness: 0.7 });
+      const batches = [];
+      function batch(geometry, material, count) {
+        if (!count) return null;
+        const mesh = new THREE.InstancedMesh(geometry, material, count);
+        mesh.userData.written = 0;
+        group.add(mesh);
+        batches.push(mesh);
+        return mesh;
+      }
+      // 花茎、叶片、花心、花瓣各用一份几何体。三种花色各一份材质。
+      const stems = batch(stemGeometry, leafMaterial, flowers.length);
+      const leaves = batch(sphere, leafMaterial, flowers.length * 2);
+      const centers = batch(sphere, centerMaterial, flowers.length);
+      const petals = flowerSettings.colors.map(function (color, index) {
+        const count = flowers.filter(function (flower) { return flower.colorIndex === index; }).length;
+        return batch(sphere, new THREE.MeshStandardMaterial({ color: color, roughness: 0.72 }), count * 5);
+      });
+      function place(mesh, x, y, z, sx, sy, sz, yaw, tilt) {
+        if (!mesh) return;
+        matrixObject.position.set(x, y, z);
+        matrixObject.scale.set(sx, sy, sz);
+        matrixObject.rotation.set(tilt || 0, yaw || 0, 0);
+        matrixObject.updateMatrix();
+        mesh.setMatrixAt(mesh.userData.written, matrixObject.matrix);
+        mesh.userData.written += 1;
+      }
+      flowers.forEach(function (flower) {
+        const stemHeight = flower.height * 0.78;
+        place(stems, flower.x, stemHeight / 2, flower.z, 0.012, stemHeight, 0.012);
+        for (let side = -1; side <= 1; side += 2) {
+          const angle = flower.yaw + (side === 1 ? 0.4 : Math.PI - 0.4);
+          place(
+            leaves,
+            flower.x + Math.cos(angle) * 0.05,
+            stemHeight * 0.22,
+            flower.z + Math.sin(angle) * 0.05,
+            0.075,
+            0.012,
+            0.032,
+            -angle,
+            side * 0.35
+          );
+        }
+        for (let petal = 0; petal < 5; petal += 1) {
+          const angle = flower.yaw + (petal * Math.PI * 2) / 5;
+          place(
+            petals[flower.colorIndex],
+            flower.x + Math.cos(angle) * 0.062,
+            stemHeight,
+            flower.z + Math.sin(angle) * 0.062,
+            0.05,
+            0.014,
+            0.028,
+            -angle,
+            -0.55
+          );
+        }
+        place(centers, flower.x, stemHeight + 0.012, flower.z, 0.022, 0.014, 0.022);
+      });
+      batches.forEach(function (mesh) { mesh.instanceMatrix.needsUpdate = true; });
+      scene.add(group);
+    }
+
+    function createTree(x, z) {
+      const tree = new THREE.Group();
+
+      // 树干在组内的位置：圆柱原点在几何中心，组原点在树干底部，树干高 2，所以中心在组内 y = 1
+      const trunkGeometry = new THREE.CylinderGeometry(0.2, 0.2, 2);
+      const trunkMaterial = new THREE.MeshStandardMaterial({
+        color: 0x8b5a2b
+      });
+      const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+      trunk.position.set(0, 1, 0);
+      tree.add(trunk);
+
+      // 树冠在组内的位置：球心位于树干顶部，即组内 y = 2；半径 1.2
+      const crownGeometry = new THREE.SphereGeometry(1.2);
+      const crownMaterial = new THREE.MeshStandardMaterial({
+        color: 0x2f7d32
+      });
+      const crown = new THREE.Mesh(crownGeometry, crownMaterial);
+      crown.position.set(0, 2, 0);
+      tree.add(crown);
+
+      // 树组在场景中的位置：(x, 0, z)。组原点是树干底部，y 固定为 0，整棵树立在地面上
+      tree.position.set(x, 0, z);
+      return tree;
+    }
+
+    function bindPlaceLabels() {
+      const nodes = document.querySelectorAll('.place-label');
+      nodes.forEach(function (element) {
+        placeLabels.push({
+          element: element,
+          anchor: placeLabelAnchors[element.dataset.anchor]
+        });
+      });
+    }
+
+    function updatePlaceLabels() {
+      const rect = renderer.domElement.getBoundingClientRect();
+      camera.getWorldDirection(cameraForward);
+      placeLabels.forEach(function (label) {
+        const anchor = label.anchor;
+        if (anchor.isObject3D) anchor.getWorldPosition(labelWorld);
+        else labelWorld.copy(anchor);
+        const isInFront = labelPoint.copy(labelWorld).sub(camera.position).dot(cameraForward) > 0;
+        labelPoint.copy(labelWorld).project(camera);
+        const isOutside = labelPoint.x < -1 || labelPoint.x > 1 || labelPoint.y < -1 || labelPoint.y > 1;
+        if (!isInFront || isOutside) {
+          label.element.hidden = true;
+          return;
+        }
+        label.element.hidden = false;
+        label.element.style.left = (labelPoint.x * 0.5 + 0.5) * rect.width + 'px';
+        label.element.style.top = (-labelPoint.y * 0.5 + 0.5) * rect.height + 'px';
+      });
+    }
+
+    function bindResize() {
+      window.addEventListener('resize', function () {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        if (!visitorFrameActive) return;
+        frameVisitorCenter(visitorFramePosition, visitorFrameTarget);
+        if (viewpointTransition) {
+          viewpointTransition.endPosition.copy(visitorFramePosition);
+          viewpointTransition.endTarget.copy(visitorFrameTarget);
+          viewpointTransition.controlPosition = chooseCameraControl(
+            viewpointTransition.startPosition,
+            viewpointTransition.endPosition
+          );
+          return;
+        }
+        camera.position.copy(visitorFramePosition);
+        controls.target.copy(visitorFrameTarget);
+        camera.lookAt(controls.target);
+        controls.update();
+        rememberVisitorFrame(camera.position, controls.target);
+      });
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      updateDayNightTransition(now);
+      if (viewpointTransition && !viewpointTransition.held) updateViewpointTransition(now);
+      else controls.update();
+      if (!viewpointTransition && visitorFrameActive && visitorFrameDrifted()) visitorFrameActive = false;
+      updatePlaceLabels();
+      updateWalkers(now);
+      updateBirds(now);
+      updatePlane(now);
+      renderer.render(scene, camera);
+    }
+
+    try {
+      initScene();
+    } catch (error) {
+      fallback.style.display = 'flex';
+      console.error('WebGL 初始化失败：', error);
+    }
+  </script>
+</body>
+</html>
