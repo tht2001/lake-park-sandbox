@@ -167,6 +167,88 @@
     .place-label[hidden] {
       display: none;
     }
+
+    .scene-settings {
+      position: absolute;
+      top: 102px;
+      left: 24px;
+      z-index: 2;
+      box-sizing: border-box;
+      width: min(220px, calc(100vw - 48px));
+      max-height: calc(100% - 206px);
+      overflow: auto;
+      padding: 12px 14px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #e2e8f0;
+      pointer-events: auto;
+    }
+
+    @media (max-width: 560px) {
+      .scene-settings {
+        top: auto;
+        bottom: 72px;
+        max-height: min(240px, calc(100vh - 200px));
+      }
+    }
+
+    .scene-settings summary {
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 700;
+      list-style: none;
+    }
+
+    .scene-settings summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .scene-settings-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .layer-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .layer-note {
+      margin: -4px 0 0 22px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #94a3b8;
+    }
+
+    .speed-control {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .speed-control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .speed-control input[type="range"] {
+      width: 100%;
+      margin: 0;
+      accent-color: #93c5fd;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -175,6 +257,36 @@
   <section class="panel">
     <h1>湖畔公园数字沙盘</h1>
   </section>
+
+  <details id="scene-settings" class="scene-settings" open>
+    <summary>场景设置</summary>
+    <div class="scene-settings-body">
+      <label class="layer-option">
+        <input type="checkbox" id="flower-visible">
+        显示花丛
+      </label>
+      <label class="layer-option">
+        <input type="checkbox" id="tree-visible">
+        显示树木
+      </label>
+      <label class="layer-option">
+        <input type="checkbox" id="walker-visible">
+        显示行人
+      </label>
+      <p id="walker-visibility-note" class="layer-note">隐藏不暂停运动</p>
+      <label class="speed-control" for="walker-speed">
+        <span class="speed-control-label">
+          <span>人物运动倍率</span>
+          <span id="walker-speed-value">1.0×</span>
+        </span>
+        <input type="range" id="walker-speed" min="0.5" max="1.5" step="0.1" value="1">
+      </label>
+      <label class="layer-option">
+        <input type="checkbox" id="bird-visible">
+        显示天鹅
+      </label>
+    </div>
+  </details>
 
   <div class="hint">左键拖拽旋转 · 滚轮缩放 · 右键拖拽平移</div>
 
@@ -334,6 +446,19 @@
     const walkerTangent = new THREE.Vector3();
     let pathCenterline = null;
     let walkersPaused = false;
+    const walkerPlayback = {
+      scale: 1
+    };
+    // 页面切到后台再回来时，单帧可能隔了好几秒。最多按 100 毫秒累加，避免人物一下跨过半圈。
+    const walkerFrameLimitMs = 100;
+    const layerState = {
+      flowers: true,
+      trees: true,
+      walkers: true,
+      birds: true
+    };
+    let flowerGroup = null;
+    let treeGroup = null;
     let walkerElapsedMs = 0;
     let walkerPreviousNow = null;
     let viewpointTransition = null;
@@ -448,17 +573,19 @@
         [-5, -10],
         [5, -5]
       ];
+      treeGroup = new THREE.Group();
+      treeGroup.name = 'park-trees';
       treePositions.forEach(function (position) {
-        const x = position[0];
-        const z = position[1];
-        scene.add(createTree(x, z));
+        treeGroup.add(createTree(position[0], position[1]));
       });
+      scene.add(treeGroup);
       addViewingDeck();
       addDeckLink();
       addFlowerPatches(treePositions);
       addWalkers();
       bindWalkerToggle();
       addBirds();
+      bindSceneSettings();
       bindBirdToggle();
       addPlane();
       bindPlaneToggle();
@@ -1056,8 +1183,11 @@
     function updateWalkers(now) {
       if (!now) return;
       if (walkerPreviousNow == null) walkerPreviousNow = now;
-      if (!walkersPaused) walkerElapsedMs += now - walkerPreviousNow;
+      let frameMs = now - walkerPreviousNow;
       walkerPreviousNow = now;
+      if (frameMs < 0) frameMs = 0;
+      if (frameMs > walkerFrameLimitMs) frameMs = walkerFrameLimitMs;
+      if (!walkersPaused) walkerElapsedMs += frameMs * walkerPlayback.scale;
       placeWalkers(walkerElapsedMs / 1000);
     }
 
@@ -1789,6 +1919,61 @@
       });
       batches.forEach(function (mesh) { mesh.instanceMatrix.needsUpdate = true; });
       scene.add(group);
+    }
+
+    function applyLayerVisibility() {
+      flowerGroup.visible = layerState.flowers;
+      treeGroup.visible = layerState.trees;
+      walkers.forEach(function (walker) {
+        walker.group.visible = layerState.walkers;
+      });
+      birds.forEach(function (bird) {
+        bird.group.visible = layerState.birds;
+      });
+    }
+
+    function bindSceneSettings() {
+      flowerGroup = scene.getObjectByName('flower-patches');
+      layerState.flowers = flowerGroup.visible;
+      layerState.trees = treeGroup.visible;
+      layerState.walkers = walkers.every(function (walker) {
+        return walker.group.visible;
+      });
+      layerState.birds = birds.every(function (bird) {
+        return bird.group.visible;
+      });
+      const panel = document.getElementById('scene-settings');
+      const toggles = [
+        ['flower-visible', 'flowers'],
+        ['tree-visible', 'trees'],
+        ['walker-visible', 'walkers'],
+        ['bird-visible', 'birds']
+      ];
+      toggles.forEach(function (item) {
+        const input = document.getElementById(item[0]);
+        const key = item[1];
+        input.checked = layerState[key];
+        input.addEventListener('change', function () {
+          layerState[key] = input.checked;
+          applyLayerVisibility();
+        });
+      });
+      document.getElementById('walker-visible').setAttribute('aria-describedby', 'walker-visibility-note');
+      const speedInput = document.getElementById('walker-speed');
+      const speedValue = document.getElementById('walker-speed-value');
+      speedInput.value = String(walkerPlayback.scale);
+      speedValue.textContent = walkerPlayback.scale.toFixed(1) + '×';
+      speedInput.addEventListener('input', function () {
+        const scale = Math.round(Number(speedInput.value) * 10) / 10;
+        walkerPlayback.scale = Math.min(1.5, Math.max(0.5, scale));
+        speedValue.textContent = walkerPlayback.scale.toFixed(1) + '×';
+      });
+      ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'click', 'contextmenu'].forEach(function (type) {
+        panel.addEventListener(type, function (event) {
+          event.stopPropagation();
+        });
+      });
+      applyLayerVisibility();
     }
 
     function createTree(x, z) {
